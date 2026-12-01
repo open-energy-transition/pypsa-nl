@@ -45,7 +45,7 @@ rule create_netherland_core:
         check=align_configuration,
         config="config/ISIE/config.nl-core.yaml",
     output:
-        network=resources("nl_{horizon}.nc"),
+        network=resources("networks/nl_{horizon}.nc"),
     params:
         resolution_sector=config_provider("clustering", "temporal", "resolution_sector"),
     message:
@@ -63,8 +63,9 @@ if config["isie_workflow"]["regionalize"]:
 
     rule final_adjustment_regionalize:
         input:
-            network_nl=resources("nl_{horizon}.nc"),
+            network_nl=resources("networks/nl_{horizon}.nc"),
             network=resources("networks/composed_{horizon}.nc"),
+            # tyndp_trajectories=resources("tyndp_trajectories.csv"),
         output:
             network=resources("networks/composed_{horizon}_adjusted.nc"),
         params:
@@ -82,6 +83,7 @@ else:
         input:
             network=resources("networks/composed_{horizon}.nc"),
             tech_costs=resources("costs_{horizon}_processed.csv"),
+            # tyndp_trajectories=resources("tyndp_trajectories.csv"),
         output:
             network=resources("networks/composed_{horizon}_adjusted.nc"),
         params:
@@ -103,16 +105,30 @@ if config["isie_workflow"]["iterate"]:
         script:
             scripts("isie/integrate_local_flex.py")
 
-    rule generate_prices:
-        input:
-            expand(
-                RESULTS + "networks/solved_{horizon}.nc",
-                run=config["run"]["name"],
-                horizon=config["planning_horizons"][-1],
-            ),
-        output:
-            isie_output=config["isie"]["output"],
-        script:
-            scripts("isie/generate_prices.py")
 
-    solve_network = resources("networks/composed_{horizon}_adjusted_isie.nc")
+def define_prices_outputs():
+    scenario = config["run"]["name"]
+
+    if config["isie_workflow"]["regionalize"]:
+        return {
+            f"output_{r}": RESULTS + f"price_curves/{scenario}_region{r}_prices.csv"
+            for r in range(1, 17)
+        }
+    else:
+        return {
+            "output_0": RESULTS + f"price_curves/{scenario}_prices.csv"
+        }
+
+
+rule generate_prices:
+    input:
+        expand(
+            RESULTS + "networks/solved_{horizon}.nc",
+            run=config["run"]["name"],
+            horizon=config["planning_horizons"][-1],
+        ),
+    output:
+        **define_prices_outputs(), 
+    script:
+        scripts("isie/generate_prices.py")
+

@@ -25,17 +25,13 @@ def add_battery_duration_fix(n: pypsa.Network, snakemake: Snakemake) -> None:
         The network's optimisation model is modified in place.
     """
 
-    bus_country = n.buses.index[n.buses.country.isin(["NL"])]
-
     for carrier in ["battery", "home battery"]:
         level = "DSO" if carrier == "home battery" else "TSO"
 
-        energy_bool = n.stores.carrier.isin([carrier]) & n.stores.bus.isin(bus_country)
+        energy_bool = n.stores.carrier.isin([carrier])
         energy_ext = n.stores[energy_bool].query("e_nom_extendable")
 
-        charger_bool = n.links.carrier.isin([f"{carrier} charger"]) & n.links.bus0.isin(
-            bus_country
-        )
+        charger_bool = n.links.carrier.isin([f"{carrier} charger"])
         chargers_ext = n.links[charger_bool].query("p_nom_extendable")
 
         max_hours = snakemake.config["tennet_adjustment"]["battery_system"][level].get(
@@ -71,70 +67,41 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
     None
         The network's optimisation model is modified in place.
     """
-    expandable = snakemake.config["tennet_adjustment"]["extendable_carriers"]
+    extendable_carriers = snakemake.config["electricity"]["extendable_carriers"]
     min_ext_factor = snakemake.config["tennet_adjustment"]["min_ext_factor"]
 
-    # For Links
-    link_p_nom_bool = ~n.links.p_nom_group.isna() & ~n.links.carrier.isin(expandable)
-    link_p_nom = n.links[link_p_nom_bool].query("p_nom_extendable")
+    for name, carriers in extendable_carriers.items():
+        attr = "e" if name == "Store" else "p"
+        c = n.components[name]
 
-    if not link_p_nom.empty:
-        expr_1 = (
-            n.model["Link-p_nom"]
-            .loc[link_p_nom.index]
-            .groupby(link_p_nom.carrier)
-            .sum()
-            == link_p_nom.groupby("carrier")["p_nom_group"].mean()
-        )
+        if f"{attr}_nom_group" in c.static:
+            mask_nom = ~c.static[f"{attr}_nom_group"].isna() & ~c.static.carrier.isin(carriers)
+            attr_nom = c.static[mask_nom].query(f"{attr}_nom_extendable")
 
-        n.model.add_constraints(expr_1, name="Link-dist-TYNDP")
+            if not attr_nom.empty:
+                expr_1 = (
+                    n.model[f"{name}-{attr}_nom"]
+                    .loc[attr_nom.index]
+                    .groupby(attr_nom.carrier)
+                    .sum()
+                    == attr_nom.groupby("carrier")[f"{attr}_nom_group"].mean()
+                )
 
-    link_p_min_bool = ~n.links.p_nom_group.isna() & n.links.carrier.isin(expandable)
-    link_p_min = n.links[link_p_min_bool].query("p_nom_extendable")
+                n.model.add_constraints(expr_1, name=f"{name}-dist-TYNDP")
 
-    if not link_p_min.empty:
-        expr_2 = (
-            n.model["Link-p_nom"]
-            .loc[link_p_min.index]
-            .groupby(link_p_min.carrier)
-            .sum()
-            >= link_p_min.groupby("carrier")["p_nom_group"].mean() * min_ext_factor
-        )
+            mask_min = ~c.static[f"{attr}_nom_group"].isna() & c.static.carrier.isin(carriers)
+            attr_min = c.static[mask_min].query(f"{attr}_nom_extendable")
 
-        n.model.add_constraints(expr_2, name=f"Link-min{min_ext_factor}-TYNDP")
+            if not attr_min.empty:
+                expr_2 = (
+                    n.model[f"{name}-{attr}_nom"]
+                    .loc[attr_min.index]
+                    .groupby(attr_min.carrier)
+                    .sum()
+                    >= attr_min.groupby("carrier")[f"{attr}_nom_group"].mean() * min_ext_factor
+                )
 
-    # For Generators
-    gen_p_nom_bool = ~n.generators.p_nom_group.isna() & ~n.generators.carrier.isin(
-        expandable
-    )
-    gen_p_nom = n.generators[gen_p_nom_bool].query("p_nom_extendable")
-
-    if not gen_p_nom.empty:
-        expr_3 = (
-            n.model["Generator-p_nom"]
-            .loc[gen_p_nom.index]
-            .groupby(gen_p_nom.carrier)
-            .sum()
-            == gen_p_nom.groupby("carrier")["p_nom_group"].mean()
-        )
-
-        n.model.add_constraints(expr_3, name="Generator-dist-TYNDP")
-
-    gen_p_min_bool = ~n.generators.p_nom_group.isna() & n.generators.carrier.isin(
-        expandable
-    )
-    gen_p_min = n.generators[gen_p_min_bool].query("p_nom_extendable")
-
-    if not gen_p_min.empty:
-        expr_4 = (
-            n.model["Generator-p_nom"]
-            .loc[gen_p_min.index]
-            .groupby(gen_p_min.carrier)
-            .sum()
-            >= gen_p_min.groupby("carrier")["p_nom_group"].mean() * min_ext_factor
-        )
-
-        n.model.add_constraints(expr_4, name=f"Generator-min{min_ext_factor}-TYNDP")
+                n.model.add_constraints(expr_2, name=f"{name}-min{min_ext_factor}-TYNDP")
 
 
 def custom_extra_functionality(n, snapshots, snakemake):

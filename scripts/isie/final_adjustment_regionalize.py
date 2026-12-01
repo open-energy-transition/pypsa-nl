@@ -18,8 +18,9 @@ from scripts.isie._helpers import (
     TYNDP_TECH,
     WEIGHTING_COLS,
     disable_config,
-    make_all_battery_extendable,
-    make_renewables_expandable,
+    globalize_technology,
+    group_extendable_carriers,
+    make_technologies_expandable,
 )
 
 
@@ -547,6 +548,9 @@ def readjust_tennet_load_regionalized(
     df_profile.index = df_profile.index.map(dict(zip(hours.astype(int), n.snapshots)))
     df_profile = df_profile.loc[df_profile.index.dropna()]
 
+    # TODO Bug: Other_demand are in conflict, split indicate fully TSO, timeseries are in DSO, select DSO
+    df_region = df_region.rename(columns={"TSO_Other_demand": "DSO_Other_demand"})
+
     if refactor:
         for k, v in refactor.items():
             df_profile[k] *= v
@@ -753,12 +757,21 @@ def readjust_renewables(
 
     for tyndp_c, pypsa_c in mapping.items():
         df_values = n_values.generators[n_values.generators.carrier == tyndp_c]
-        df_values_p = n_values.generators_t.p_max_pu[df_values.index]
 
-        df_spatial = n_spatial.generators[n_spatial.generators.carrier == pypsa_c][
-            ["bus", "p_nom_max"]
-        ].copy()
-        df_spatial_p = n_spatial.generators_t.p_max_pu[df_spatial.index]
+        if tyndp_c == "dsr":
+            df_values_p = pd.DataFrame(1.0, index=m.snapshots, columns=df_values.index)
+            weightings = retrieve_electricity_weighting(n_spatial)
+
+            # Assuming only 1 DSR in NL
+            name_index = [bus + df_values.index[0][4:] for bus in weightings.index]
+            df_spatial = pd.DataFrame({"bus": weightings.index + " low voltage", "p_nom_max": weightings.values}, index=name_index)
+            df_spatial_p = pd.DataFrame(1.0, index=m.snapshots, columns=name_index)
+        else:
+            df_values_p = n_values.generators_t.p_max_pu[df_values.index]
+            df_spatial = n_spatial.generators[n_spatial.generators.carrier == pypsa_c][
+                ["bus", "p_nom_max"]
+            ].copy()
+            df_spatial_p = n_spatial.generators_t.p_max_pu[df_spatial.index]
 
         if df_values.empty or df_spatial.empty:
             continue
@@ -886,6 +899,8 @@ def distribute_conventionals(
         elif carrier == "H2 Electrolysis":
             df["bus0"] = df_spatial["bus"]
             df["bus1"] = df_spatial["bus"] + " H2"
+        elif carrier == "SMR CC":
+            df["bus1"] = df_spatial["bus"] + " H2"
         else:
             df["bus1"] = df_spatial["bus"]
 
@@ -967,7 +982,7 @@ def readjust_tennet_storages(
     else:
         df_sys = pd.DataFrame(
             {
-                "store_name": [f"NL00 {carrier}"],
+                "store_name": [f"NL00 {carrier}-{year}"],
                 "charger_name": [f"NL00 {carrier} charger-{year}"],
                 "discharger_name": [f"NL00 {carrier} discharger-{year}"],
                 "power_capacity": [battery_system["power_cap"]],
@@ -1286,8 +1301,6 @@ if __name__ == "__main__":
             "Offshore H2 pipeline NLOH001 H2 -> NL H2",
             "H2 import Ammonia -> NL - low",
             "H2 import Ammonia -> NL - high",
-            "NL00 kerosene for aviation",
-            "NL00 land transport oil",
         ]
 
         n = drop_country(n, ["NL"], keep=keep)
@@ -1382,14 +1395,19 @@ if __name__ == "__main__":
 
     m = n.merge(nl)
 
-    m = make_renewables_expandable(
+    m = globalize_technology(m, tennet_adjustment["globalize_tech"], regionalize=True)
+
+    m = group_extendable_carriers(
         m,
-        res_carrier=snakemake.config["electricity"]["tyndp_renewable_carriers"],
-        min_ext_factor=tennet_adjustment["min_ext_factor"],
+        extendable_carriers=snakemake.config["electricity"]["extendable_carriers"],
+        countries=["NL"],
     )
 
-    if battery_system["extendable"]:
-        m = make_all_battery_extendable(m)
+    m = make_technologies_expandable(
+        m,
+        extendable_carriers=snakemake.config["electricity"]["extendable_carriers"],
+        min_ext_factor=tennet_adjustment["min_ext_factor"],
+    )
 
     # Postmerge adjustment to avoid warnings
     m.loads_t.p_set.fillna(m.loads.p_set, inplace=True)

@@ -15,58 +15,63 @@ from scripts._helpers import (
 )
 from scripts.isie._helpers import (
     disable_config,
-    make_all_battery_extendable,
-    make_renewables_expandable,
+    globalize_technology,
+    make_technologies_expandable,
 )
 from scripts.isie.final_adjustment_regionalize import readjust_tennet_storages
 
+from scripts.cba.simplify_sb_network import move_bus_carrier_and_cleanup
 
-def add_home_battery(n, costs, countries):
 
-    nodes = n.buses.index[(n.buses.carrier == "AC") & n.buses.country.isin(countries)]
+def add_batteries(
+    n: pypsa.Network, 
+    carrier: str, 
+    costs: pd.DataFrame, 
+    nodes: pd.Index,
+):
 
-    n.add("Carrier", "home battery")
+    n.add("Carrier", carrier)
 
     n.add(
         "Bus",
-        nodes + " home battery",
+        nodes + f" {carrier}",
         location=nodes,
-        carrier="home battery",
+        carrier=carrier,
         unit="MWh_el",
     )
 
     n.add(
         "Store",
-        nodes + " home battery",
-        bus=nodes,
+        nodes + f" {carrier}-{year}",
+        bus=nodes + f" {carrier}",
         location=nodes,
         e_cyclic=True,
         e_nom_extendable=True,
-        carrier="home battery",
-        capital_cost=costs.at["home battery storage", "capital_cost"],
+        carrier=carrier,
+        capital_cost=costs.at[f"{carrier} storage", "capital_cost"],
         lifetime=costs.at["battery storage", "lifetime"],
     )
 
     n.add(
         "Link",
-        nodes + f" home battery charger-{year}",
+        nodes + f" {carrier} charger-{year}",
         bus0=nodes,
-        bus1=nodes + " home battery",
-        carrier="home battery charger",
+        bus1=nodes + f" {carrier}",
+        carrier=f"{carrier} charger",
         efficiency=costs.at["battery inverter", "efficiency"] ** 0.5,
-        capital_cost=costs.at["home battery inverter", "capital_cost"],
+        capital_cost=costs.at[f"{carrier} inverter", "capital_cost"],
         p_nom_extendable=True,
         lifetime=costs.at["battery inverter", "lifetime"],
     )
 
     n.add(
         "Link",
-        nodes + f" home battery discharger-{year}",
-        bus0=nodes + " home battery",
+        nodes + f" {carrier} discharger-{year}",
+        bus0=nodes + f" {carrier}",
         bus1=nodes,
-        carrier="home battery discharger",
+        carrier=f"{carrier} discharger",
         efficiency=costs.at["battery inverter", "efficiency"] ** 0.5,
-        marginal_cost=costs.at["home battery storage", "marginal_cost"],
+        marginal_cost=costs.at[f"{carrier} storage", "marginal_cost"],
         p_nom_extendable=True,
         lifetime=costs.at["battery inverter", "lifetime"],
     )
@@ -81,7 +86,25 @@ def readjust_tennet_load(
     scenario: str = "KM",
     year: int = 2050,
 ) -> pypsa.Network:
+    """
+    Replace NL electricity loads with TenneT's TSO/DSO demand profiles,
 
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network whose NL electricity loads are replaced.
+    tennet_xlsx : str
+        Path to TenneT's Excel file.
+    scenario : str, default "KM"
+        Scenario name.
+    year : int, default 2050
+        Target year.
+
+    Returns
+    -------
+    pypsa.Network
+        The network with the new TSO and DSO loads.
+    """
     df_profile = pd.read_excel(
         tennet_xlsx,
         sheet_name="Hourly demand profiles",
@@ -140,6 +163,8 @@ if __name__ == "__main__":
     year = int(snakemake.wildcards.horizon)
     n = pypsa.Network(snakemake.input.network)
 
+    move_bus_carrier_and_cleanup(n, from_carrier="low voltage")
+
     if tennet_adjustment["load"]["enable"]:
         n = readjust_tennet_load(
             n, tennet_xlsx, refactor=tennet_adjustment["load"]["refactor"], year=year
@@ -157,7 +182,7 @@ if __name__ == "__main__":
         )
 
     if battery_system["DSO"]["enable"]:
-        n = add_home_battery(n, costs, countries=["NL"])
+        n = add_batteries(n, "home battery", costs, nodes=pd.Index(["NL00"]))
 
         n = readjust_tennet_storages(
             n,
@@ -168,15 +193,12 @@ if __name__ == "__main__":
             regionalized=False,
         )
 
-    n = make_renewables_expandable(
+    n = globalize_technology(n, tennet_adjustment["globalize_tech"], regionalize=False)
+
+    n = make_technologies_expandable(
         n,
-        res_carrier=snakemake.config["electricity"]["tyndp_renewable_carriers"],
+        extendable_carriers=snakemake.config["electricity"]["extendable_carriers"],
         min_ext_factor=tennet_adjustment["min_ext_factor"],
     )
-
-    if battery_system["extendable"]:
-        n = make_all_battery_extendable(n)
-
-    breakpoint()
 
     n.export_to_netcdf(snakemake.output.network)

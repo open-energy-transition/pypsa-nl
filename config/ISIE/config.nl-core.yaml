@@ -16,6 +16,10 @@ planning_horizons:
 
 countries: ['BE', 'DE', 'DK', 'GB', 'NL', 'NO']
 
+isie_workflow:
+  regionalize: true
+  iterate: false
+
 co2_budget:
   relative: false
   upper:

@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 tennet_adjustment:
-  tennet_xlsx: "data/ISIE/260821 - ElSysOp transfer capacities and regionalisation_transmission_2040.xlsx"
+  tennet_xlsx: "../ISIE/Pockets_to_archetypes/260821 - ElSysOp transfer capacities and regionalisation_region 6 and 9 improvedd.xlsx" 
   tennet_capacity:
     enable: true
     year: "2026"
@@ -23,31 +23,18 @@ tennet_adjustment:
   battery_system:
     TSO:
       enable: true
-      power_cap: 27000
+      power_cap: 0 # 27000
       max_load: 8
-      extendable: false
+      extendable: true
     DSO:
       enable: true
       power_cap: 8400
       max_load: 4
       extendable: false
-    extendable: false
-  extend_h2_tank: true
+  extend_h2_tank: false
   renewables:
     by_tennet: false
   min_ext_factor: 0.0
-  extendable_carriers:
-  - onwind
-  - solar-pv-utility
-  - solar-pv-rooftop
-  - offwind-ac-fb-r
-  - offwind-ac-fl-r
-  - offwind-dc-fb-r
-  - offwind-dc-fl-r
-  - offwind-dc-fb-oh
-  - offwind-dc-fl-oh
-  - offwind-h2-fb-oh
-  - offwind-h2-fl-oh
 
 # res_tennet_mapping:
 #   offwind-ac-fb-r: Wind_offshore
@@ -63,7 +50,7 @@ res_tyndp_mapping:
   onwind: onwind
   solar-pv-utility: solar
   solar-pv-rooftop: solar rooftop
-  # dsr: false
+  dsr: dsr
   offwind-dc-fb-r: offwind-dc
   # offwind-h2-fb-oh: false
   # offwind-dc-fb-oh: offwind-dc
