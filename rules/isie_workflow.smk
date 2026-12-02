@@ -107,23 +107,29 @@ if config["isie_workflow"]["iterate"]:
 
 
 def define_prices_outputs():
-    scenario = config["run"]["name"]
+    base_path = RESULTS + f"price_curves/{config["run"]["name"]}_"
+    outputs = {"dam": f"{base_path}prices.csv"}
 
     if config["isie_workflow"]["regionalize"]:
-        return {
-            f"output_{r}": RESULTS + f"price_curves/{scenario}_region{r}_prices.csv"
+        outputs.update({
+            f"dyn_{r}": f"{base_path}region{r}_prices.csv"
             for r in range(1, 17)
-        }
+        })
     else:
-        return {
-            "output_0": RESULTS + f"price_curves/{scenario}_prices.csv"
-        }
+        outputs["dyn"] = f"{base_path}region_prices.csv"
+
+    return outputs
 
 
 rule generate_prices:
     input:
-        expand(
+        solved=expand(
             RESULTS + "networks/solved_{horizon}.nc",
+            run=config["run"]["name"],
+            horizon=config["planning_horizons"][-1],
+        ),
+        operations=expand(
+            RESULTS + "networks/operations_{horizon}.nc",
             run=config["run"]["name"],
             horizon=config["planning_horizons"][-1],
         ),

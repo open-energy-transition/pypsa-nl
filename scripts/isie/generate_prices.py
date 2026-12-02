@@ -15,6 +15,67 @@ from scripts._helpers import (
 
 logger = logging.getLogger(__name__)
 
+def generate_prices(
+    n: pypsa.Network, 
+    bus_carrier: str, 
+    country: str, 
+    output: str,
+) -> None:
+    """ 
+    Generate 15-minute electricity price time series for selected buses.
+
+    Extract marginal prices for buses matching the specified country and carrier. 
+    Prices are linearly interpolated to a 15-minute resolution, 
+    and timestamps are adjusted from the weather year to 2050. 
+
+    Parameters
+    ----------
+    n : pypsa.Network 
+        Network containing the marginal price data. 
+    bus_carrier : str 
+        Carrier type of the buses to select. 
+    country : str 
+        Country of the buses to select. 
+    output : str 
+        Snakemake output key used to determine the output file names.
+
+    Returns
+    -------
+    None 
+        Price data is saved as CSV files.
+    """
+    buses = n.buses[
+        (n.buses.country == country) & 
+        (n.buses.carrier == bus_carrier) &
+        (n.buses.type == "") # Remove offshore buses
+        ].index
+
+    marginal_prices = n.statistics.prices(groupby_time=False).T
+
+    # Resample to 15-minute resolution (linear interpolation)
+    marginal_prices = marginal_prices.resample("15min").interpolate(method="time")
+
+    # convert index from weather year to 2050 using ISO 8601
+    marginal_prices.index = marginal_prices.index.map(
+        lambda dt: dt.replace(year=2050).isoformat()
+    )
+
+    for bus in buses:
+        df = pd.DataFrame({
+            "price_eur_per_mwh": marginal_prices[bus],
+            "tou_tariff_eur_per_mwh": 0.0
+        })
+        df.index.name = "timestamp"
+
+        if len(buses) == 1:
+            filename = snakemake.output[output]
+        else:
+            number = int(re.search(r"\d+", bus).group())
+            filename = snakemake.output[f"{output}_{number}"]
+
+        df.to_csv(filename)
+
+
 if __name__ == "__main__":
     if "snakemake" not in globals():
         from scripts._helpers import mock_snakemake
@@ -31,24 +92,20 @@ if __name__ == "__main__":
     configure_logging(snakemake)
     set_scenario_config(snakemake)
 
-    n = pypsa.Network(snakemake.input[0])
+    n_solved = pypsa.Network(snakemake.input.solved[0])
 
-    bus_carrier = "low voltage" if "low voltage" in n.buses.carrier.unique() else "AC"
-    buses_i = n.buses[(n.buses.country == "NL") & (n.buses.carrier == bus_carrier)].index
-
-    marginal_price = n.statistics.prices(groupby_time=False).T
-
-    # Resample to 15-minute resolution (linear interpolation)
-    marginal_price = marginal_price.resample("15min").interpolate(method="time")
-
-    # convert index from weather year to 2050 using ISO 8601
-    marginal_price.index = marginal_price.index.map(
-        lambda dt: dt.replace(year=2050).isoformat()
+    generate_prices(
+        n_solved,
+        bus_carrier="low voltage",
+        country="NL",
+        output="dyn",
     )
 
-    for bus in buses_i:
-        df = pd.DataFrame({"price_eur_per_mwh" : marginal_price[bus], "tou_tariff_eur_per_mwh": 0.0})
-        df.index.name = "timestamp"
+    n_operations = pypsa.Network(snakemake.input.operations[0])
 
-        number = int(re.search(r'\d+', bus).group())
-        df.to_csv(snakemake.output[f"output_{number}"])
+    generate_prices(
+        n_operations,
+        bus_carrier="AC",
+        country="NL",
+        output="dam",
+    )

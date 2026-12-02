@@ -19,6 +19,7 @@ import pypsa
 
 from scripts._benchmark import memory_logger
 from scripts._helpers import configure_logging, set_scenario_config
+from scripts.isie._helpers import prepare_bidding_zones
 from scripts.sb._helpers import get_version
 from scripts.solve_network import (
     collect_kwargs,
@@ -52,7 +53,10 @@ if __name__ == "__main__":
 
     rolling_horizon = cf_operations["rolling_horizon"]
 
-    n.optimize.fix_optimal_capacities()
+    if snakemake.config.get("isie_workflow"):
+        prepare_bidding_zones(n, config=snakemake.config)
+    else:
+        n.optimize.fix_optimal_capacities()
 
     prepare_network(
         n,

@@ -17,20 +17,26 @@ from scripts.isie._helpers import (
     disable_config,
     globalize_technology,
     make_technologies_expandable,
+    readjust_tennet_load,
+    readjust_tennet_storages,
 )
-from scripts.isie.final_adjustment_regionalize import readjust_tennet_storages
 
-from scripts.cba.simplify_sb_network import move_bus_carrier_and_cleanup
-
+logger = logging.getLogger(__name__)
 
 def add_batteries(
     n: pypsa.Network, 
-    carrier: str, 
+    carrier: str,
+    bus_carrier: str,
     costs: pd.DataFrame, 
     nodes: pd.Index,
 ):
 
     n.add("Carrier", carrier)
+
+    if bus_carrier == "AC":
+        buses=nodes,
+    else:
+        buses=nodes + " " + bus_carrier
 
     n.add(
         "Bus",
@@ -55,7 +61,7 @@ def add_batteries(
     n.add(
         "Link",
         nodes + f" {carrier} charger-{year}",
-        bus0=nodes,
+        bus0=buses,
         bus1=nodes + f" {carrier}",
         carrier=f"{carrier} charger",
         efficiency=costs.at["battery inverter", "efficiency"] ** 0.5,
@@ -68,7 +74,7 @@ def add_batteries(
         "Link",
         nodes + f" {carrier} discharger-{year}",
         bus0=nodes + f" {carrier}",
-        bus1=nodes,
+        bus1=buses,
         carrier=f"{carrier} discharger",
         efficiency=costs.at["battery inverter", "efficiency"] ** 0.5,
         marginal_cost=costs.at[f"{carrier} storage", "marginal_cost"],
@@ -78,62 +84,6 @@ def add_batteries(
 
     return n
 
-
-def readjust_tennet_load(
-    n: pypsa.Network,
-    tennet_xlsx: str,
-    refactor: dict | bool = False,
-    scenario: str = "KM",
-    year: int = 2050,
-) -> pypsa.Network:
-    """
-    Replace NL electricity loads with TenneT's TSO/DSO demand profiles,
-
-    Parameters
-    ----------
-    n : pypsa.Network
-        Network whose NL electricity loads are replaced.
-    tennet_xlsx : str
-        Path to TenneT's Excel file.
-    scenario : str, default "KM"
-        Scenario name.
-    year : int, default 2050
-        Target year.
-
-    Returns
-    -------
-    pypsa.Network
-        The network with the new TSO and DSO loads.
-    """
-    df_profile = pd.read_excel(
-        tennet_xlsx,
-        sheet_name="Hourly demand profiles",
-        header=[0, 1, 2, 3],
-        index_col=0,
-    )
-
-    df_profile = df_profile[scenario][year]
-    df_profile.columns = df_profile.columns.map("_".join)
-
-    hours = (n.snapshots - n.snapshots[0]).total_seconds() / 3600 + 1
-    df_profile.index = df_profile.index.map(dict(zip(hours.astype(int), n.snapshots)))
-    df_profile = df_profile.loc[df_profile.index.dropna()]
-
-    if refactor:
-        for k, v in refactor.items():
-            df_profile[k] *= v
-
-    to_change = n.loads[
-        (n.loads["carrier"] == "electricity")
-        & (n.loads["bus"].map(n.buses.country) == "NL")
-    ].index[0]
-
-    n.loads_t.p_set[to_change] = -df_profile.T.sum()
-
-    return n
-
-
-logger = logging.getLogger(__name__)
 
 if __name__ == "__main__":
     if "snakemake" not in globals():
@@ -163,11 +113,15 @@ if __name__ == "__main__":
     year = int(snakemake.wildcards.horizon)
     n = pypsa.Network(snakemake.input.network)
 
-    move_bus_carrier_and_cleanup(n, from_carrier="low voltage")
+    # move_bus_carrier_and_cleanup(n, from_carrier="low voltage")
 
     if tennet_adjustment["load"]["enable"]:
         n = readjust_tennet_load(
-            n, tennet_xlsx, refactor=tennet_adjustment["load"]["refactor"], year=year
+            n, 
+            tennet_xlsx, 
+            refactor=tennet_adjustment["load"]["refactor"], 
+            year=year, 
+            regionalized=False,
         )
 
     battery_system = tennet_adjustment["battery_system"]
@@ -182,7 +136,13 @@ if __name__ == "__main__":
         )
 
     if battery_system["DSO"]["enable"]:
-        n = add_batteries(n, "home battery", costs, nodes=pd.Index(["NL00"]))
+        n = add_batteries(
+            n, 
+            "home battery", 
+            bus_carrier="low voltage",
+            costs=costs, 
+            nodes=pd.Index(["NL00"])
+        )
 
         n = readjust_tennet_storages(
             n,
