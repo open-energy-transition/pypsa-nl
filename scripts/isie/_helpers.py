@@ -3,6 +3,7 @@
 #
 # SPDX-License-Identifier: MIT
 import logging
+
 import numpy as np
 import pandas as pd
 import pypsa
@@ -531,7 +532,7 @@ def group_extendable_carriers(
 
 
 def globalize_technology(
-    n: pypsa.Network, 
+    n: pypsa.Network,
     carriers: list,
     regionalize: bool = True,
 ) -> pypsa.Network:
@@ -558,7 +559,7 @@ def globalize_technology(
 
     for carrier in carriers:
         df_carrier = n.links[n.links.carrier == carrier]
-        
+
         bus_carrier = {}
         for col in df_carrier.columns:
             if col.startswith("bus"):
@@ -573,18 +574,19 @@ def globalize_technology(
             bus_col = "bus1"
             carrier_col = "bus0"
 
-        bus_without_carrier = (
-            n.buses.index[n.buses.carrier == bus_carrier[bus_col]]
-            .difference(df_carrier[bus_col])
-        )
+        bus_without_carrier = n.buses.index[
+            n.buses.carrier == bus_carrier[bus_col]
+        ].difference(df_carrier[bus_col])
 
-        df = pd.DataFrame({
-            bus_col: bus_without_carrier,
-            "p_nom": 0,
-            "p_nom_min": 0,
-            "p_nom_max": np.inf,
-            "p_nom_group": np.nan,
-        })
+        df = pd.DataFrame(
+            {
+                bus_col: bus_without_carrier,
+                "p_nom": 0,
+                "p_nom_min": 0,
+                "p_nom_max": np.inf,
+                "p_nom_group": np.nan,
+            }
+        )
 
         # Set the complementary bus where required
         if carrier in ["H2 Electrolysis", "h2-ccgt", "h2-fuel-cell"]:
@@ -602,7 +604,7 @@ def globalize_technology(
 
         df = df.set_index("name")
 
-        m.add("Link",df.index, **df)
+        m.add("Link", df.index, **df)
 
     return m
 
@@ -612,7 +614,8 @@ def make_technologies_expandable(
     extendable_carriers: dict,
     min_ext_factor: float,
 ) -> pypsa.Network:
-    """ 
+    """
+
     Enable capacity expansion for selected technologies and scale their minimum nominal capacities.
 
     Parameters
@@ -632,18 +635,20 @@ def make_technologies_expandable(
     for name, carriers in extendable_carriers.items():
         attr = "e" if name == "Store" else "p"
         c = n.components[name]
-        c.static.loc[c.static.carrier.isin(carriers),f"{attr}_nom_extendable"] = True
-        c.static.loc[c.static.carrier.isin(carriers),f"{attr}_nom_min"] *= min_ext_factor
-    
+        c.static.loc[c.static.carrier.isin(carriers), f"{attr}_nom_extendable"] = True
+        c.static.loc[c.static.carrier.isin(carriers), f"{attr}_nom_min"] *= (
+            min_ext_factor
+        )
+
     return n
 
 
-def aggregate_buses(n, countries=["NL"], carriers=["AC","low voltage","H2"]):
+def aggregate_buses(n, countries=["NL"], carriers=["AC", "low voltage", "H2"]):
 
     # Create mapping to replace buses
     df = n.buses.loc[
         n.buses.country.isin(countries) & n.buses.carrier.isin(carriers),
-        ["carrier", "country", "x", "y"]
+        ["carrier", "country", "x", "y"],
     ].copy()
 
     suffix = df.carrier.isin(["AC", "low voltage"])
@@ -656,16 +661,20 @@ def aggregate_buses(n, countries=["NL"], carriers=["AC","low voltage","H2"]):
         if not bus_cols:
             continue
 
-        c.static.loc[:,bus_cols] = c.static.loc[:,bus_cols].replace(df.new_name)
+        c.static.loc[:, bus_cols] = c.static.loc[:, bus_cols].replace(df.new_name)
 
     # Drop old buses
     n.remove("Bus", df.index)
 
     # Create buses
     new_buses = df.groupby("new_name").agg(
-        lambda x: x.mean() if pd.api.types.is_numeric_dtype(x) 
-        else x.mode().iloc[0] if not x.mode().empty 
-        else np.nan
+        lambda x: (
+            x.mean()
+            if pd.api.types.is_numeric_dtype(x)
+            else x.mode().iloc[0]
+            if not x.mode().empty
+            else np.nan
+        )
     )
     n.add("Bus", new_buses.index, **new_buses)
 

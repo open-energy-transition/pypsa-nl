@@ -81,7 +81,7 @@ isie_workflow:
   iterate: false
 
 tennet_adjustment:
-  tennet_xlsx: "../ISIE/Pockets_to_archetypes/260821 - ElSysOp transfer capacities and regionalisation_region 6 and 9 improvedd.xlsx" 
+  tennet_xlsx: "../ISIE/Pockets_to_archetypes/260821 - ElSysOp transfer capacities and regionalisation_region 6 and 9 improvedd.xlsx"
   tennet_capacity:
     enable: true
     year: "2026"
@@ -113,6 +113,6 @@ tennet_adjustment:
     by_tennet: false
   min_ext_factor: 0.0
   globalize_tech:
-    - h2-ccgt
-    - H2 Electrolysis
-    - h2-fuel-cell
+  - h2-ccgt
+  - H2 Electrolysis
+  - h2-fuel-cell

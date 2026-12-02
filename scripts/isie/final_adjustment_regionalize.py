@@ -487,7 +487,13 @@ def readjust_renewables(
 
             # Assuming only 1 DSR in NL
             name_index = [bus + df_values.index[0][4:] for bus in weightings.index]
-            df_spatial = pd.DataFrame({"bus": weightings.index + " low voltage", "p_nom_max": weightings.values}, index=name_index)
+            df_spatial = pd.DataFrame(
+                {
+                    "bus": weightings.index + " low voltage",
+                    "p_nom_max": weightings.values,
+                },
+                index=name_index,
+            )
             df_spatial_p = pd.DataFrame(1.0, index=m.snapshots, columns=name_index)
         else:
             df_values_p = n_values.generators_t.p_max_pu[df_values.index]

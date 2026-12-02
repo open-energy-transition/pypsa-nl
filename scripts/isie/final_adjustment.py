@@ -23,20 +23,21 @@ from scripts.isie._helpers import (
 
 logger = logging.getLogger(__name__)
 
+
 def add_batteries(
-    n: pypsa.Network, 
+    n: pypsa.Network,
     carrier: str,
     bus_carrier: str,
-    costs: pd.DataFrame, 
+    costs: pd.DataFrame,
     nodes: pd.Index,
 ):
 
     n.add("Carrier", carrier)
 
     if bus_carrier == "AC":
-        buses=nodes,
+        buses = (nodes,)
     else:
-        buses=nodes + " " + bus_carrier
+        buses = nodes + " " + bus_carrier
 
     n.add(
         "Bus",
@@ -117,10 +118,10 @@ if __name__ == "__main__":
 
     if tennet_adjustment["load"]["enable"]:
         n = readjust_tennet_load(
-            n, 
-            tennet_xlsx, 
-            refactor=tennet_adjustment["load"]["refactor"], 
-            year=year, 
+            n,
+            tennet_xlsx,
+            refactor=tennet_adjustment["load"]["refactor"],
+            year=year,
             regionalized=False,
         )
 
@@ -137,11 +138,11 @@ if __name__ == "__main__":
 
     if battery_system["DSO"]["enable"]:
         n = add_batteries(
-            n, 
-            "home battery", 
+            n,
+            "home battery",
             bus_carrier="low voltage",
-            costs=costs, 
-            nodes=pd.Index(["NL00"])
+            costs=costs,
+            nodes=pd.Index(["NL00"]),
         )
 
         n = readjust_tennet_storages(

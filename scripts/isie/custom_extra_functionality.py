@@ -75,7 +75,9 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
         c = n.components[name]
 
         if f"{attr}_nom_group" in c.static:
-            mask_nom = ~c.static[f"{attr}_nom_group"].isna() & ~c.static.carrier.isin(carriers)
+            mask_nom = ~c.static[f"{attr}_nom_group"].isna() & ~c.static.carrier.isin(
+                carriers
+            )
             attr_nom = c.static[mask_nom].query(f"{attr}_nom_extendable")
 
             if not attr_nom.empty:
@@ -89,7 +91,9 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
 
                 n.model.add_constraints(expr_1, name=f"{name}-dist-TYNDP")
 
-            mask_min = ~c.static[f"{attr}_nom_group"].isna() & c.static.carrier.isin(carriers)
+            mask_min = ~c.static[f"{attr}_nom_group"].isna() & c.static.carrier.isin(
+                carriers
+            )
             attr_min = c.static[mask_min].query(f"{attr}_nom_extendable")
 
             if not attr_min.empty:
@@ -98,10 +102,13 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
                     .loc[attr_min.index]
                     .groupby(attr_min.carrier)
                     .sum()
-                    >= attr_min.groupby("carrier")[f"{attr}_nom_group"].mean() * min_ext_factor
+                    >= attr_min.groupby("carrier")[f"{attr}_nom_group"].mean()
+                    * min_ext_factor
                 )
 
-                n.model.add_constraints(expr_2, name=f"{name}-min{min_ext_factor}-TYNDP")
+                n.model.add_constraints(
+                    expr_2, name=f"{name}-min{min_ext_factor}-TYNDP"
+                )
 
 
 def custom_extra_functionality(n, snapshots, snakemake):

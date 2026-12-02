@@ -111,10 +111,9 @@ def define_prices_outputs():
     outputs = {"dam": f"{base_path}prices.csv"}
 
     if config["isie_workflow"]["regionalize"]:
-        outputs.update({
-            f"dyn_{r}": f"{base_path}region{r}_prices.csv"
-            for r in range(1, 17)
-        })
+        outputs.update(
+            {f"dyn_{r}": f"{base_path}region{r}_prices.csv" for r in range(1, 17)}
+        )
     else:
         outputs["dyn"] = f"{base_path}region_prices.csv"
 
@@ -134,7 +133,6 @@ rule generate_prices:
             horizon=config["planning_horizons"][-1],
         ),
     output:
-        **define_prices_outputs(), 
+        **define_prices_outputs(),
     script:
         scripts("isie/generate_prices.py")
-
