@@ -142,6 +142,11 @@ if config["tyndp_scenario"]:
     include: "rules/cba.smk"
     include: "rules/sb.smk"
 
+# Specific Netherland model defined in the ISIE project
+if config["build_netherlands"]:
+
+    include: "rules/build_netherlands.smk"
+
 
 # Define output categories based on foresight mode
 # This follows the same pattern as postprocess.smk for consistency

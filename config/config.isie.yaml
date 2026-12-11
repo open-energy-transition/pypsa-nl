@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema.default.json
+# SPDX-FileCopyrightText: Contributors to Open-TYNDP <https://github.com/open-energy-transition/open-tyndp>
+#
+# SPDX-License-Identifier: CC0-1.0
+
+# snakemake generate_prices --configfile config/config.tyndp.yaml config/config.isie.yaml -call
+
+# snakemake generate_prices --configfile config/test/config.tyndp.yaml config/config.isie.yaml -call
+# pixi shell -e open-tyndp
+
+run:
+  name: tyndp-isie-2050
+  scenarios:
+    enable: false
+    file: config/scenarios.tyndp.yaml
+
+planning_horizons:
+- 2050
+
+build_netherlands:
+  year: 2050
+  regionalize: true
+  iterate: false

@@ -43,6 +43,9 @@ foresight: overnight
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#tyndp_scenario_cf
 tyndp_scenario: false
 
+# TODO: build docs for high-res netherlands model
+build_netherlands: false
+
 # docs in https://open-tyndp.readthedocs.io/en/latest/configuration/#hurdle_costs_cf
 hurdle_costs: 0.01
 
