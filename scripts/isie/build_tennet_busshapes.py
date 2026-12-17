@@ -2,24 +2,57 @@
 # SPDX-FileCopyrightText: Open Energy Transition gGmbH
 #
 # SPDX-License-Identifier: MIT
+"""Build TenneT pocket bus shapes for NL merged with admin shapes of other countries."""
 
 import geopandas as gpd
 import pandas as pd
 from shapely import union_all
 from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry.base import BaseGeometry
 
 from scripts._helpers import (
     set_scenario_config,
 )
 
 
-def largest_polygon(geom):
+def largest_polygon(geom: BaseGeometry) -> BaseGeometry:
+    """
+    Return the largest part of a MultiPolygon, or the geometry itself otherwise.
+
+    Parameters
+    ----------
+    geom : shapely.geometry.base.BaseGeometry
+        Input geometry.
+
+    Returns
+    -------
+    shapely.geometry.base.BaseGeometry
+        Largest polygon by area if ``geom`` is a MultiPolygon, else ``geom`` unchanged.
+    """
     if isinstance(geom, MultiPolygon):
         return max(geom.geoms, key=lambda g: g.area)
     return geom
 
 
-def fill_gdf_holes(gdf: gpd.GeoDataFrame, gdf_nl: gpd.GeoDataFrame):
+def fill_gdf_holes(gdf: gpd.GeoDataFrame, gdf_nl: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+    """
+    Fill interior holes of the neighbourhood shapes with patch shapes clipped to NL land.
+
+    Patches keeping at most 1% of their original hole area are dropped; the rest
+    are appended with ``PATCH{i}`` codes and archetype 0.
+
+    Parameters
+    ----------
+    gdf : geopandas.GeoDataFrame
+        Neighbourhood (buurten) shapes indexed by ``statcode`` with an ``archetype`` column.
+    gdf_nl : geopandas.GeoDataFrame
+        NL land shapes used to clip the holes.
+
+    Returns
+    -------
+    geopandas.GeoDataFrame
+        Input shapes concatenated with the patch shapes.
+    """
 
     merged = union_all(gdf.geometry)
 
@@ -62,7 +95,26 @@ def fill_gdf_holes(gdf: gpd.GeoDataFrame, gdf_nl: gpd.GeoDataFrame):
     return gdf_updated
 
 
-def dissolve_shapes_using_lasso(gdf: gpd.GeoDataFrame, gdf_lasso: gpd.GeoDataFrame):
+def dissolve_shapes_using_lasso(
+    gdf: gpd.GeoDataFrame, gdf_lasso: gpd.GeoDataFrame
+) -> gpd.GeoDataFrame:
+    """
+    Assign shapes to lasso pockets covering at least 50% of their area and dissolve them per pocket.
+
+    Shapes in ``gdf`` are labelled in place via a ``pockets`` column.
+
+    Parameters
+    ----------
+    gdf : geopandas.GeoDataFrame
+        Shapes indexed by ``BU_code`` with an ``archetype`` column.
+    gdf_lasso : geopandas.GeoDataFrame
+        Pocket traces with a ``name`` column.
+
+    Returns
+    -------
+    geopandas.GeoDataFrame
+        Dissolved geometries indexed by pocket with ``archetype_*`` count columns.
+    """
 
     # Use a projected CRS for accurate area calculations
     gdf_proj = gdf.to_crs(3857)

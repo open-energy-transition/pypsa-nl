@@ -17,7 +17,94 @@ run:
 planning_horizons:
 - 2050
 
+snapshots:
+  start: "2009-01-01"
+  end: "2010-01-01"
+
 build_netherlands:
   year: 2050
   regionalize: true
   iterate: false
+
+extendable_carriers:
+  Generator:
+  - onwind
+  - onwind-sres
+  - onwind-dres
+  - solar-pv-utility
+  - solar-pv-rooftop
+  - solar-pv-utility-dres
+  - solar-pv-utility-sres
+  - offwind-r
+  - offwind-oh
+  - offwind-dres-r
+  - offwind-dres-oh
+  - offwind-sres-r
+  - offwind-sres-oh
+  Link:
+  - h2-ccgt
+  - H2 Electrolysis
+  - h2-fuel-cell
+  - battery charger
+  - battery discharger
+  Store:
+  - battery
+
+ext_factor:
+  Generator:
+    min: 0.0
+    max: 1.0
+  Link:
+    min: 0.0
+    max: .inf
+  Store:
+    min: 0.0
+    max: .inf
+
+clustering:
+  temporal:
+    # Important note: The segmentation (SEG) option is currently not supported, for details https://github.com/open-energy-transition/open-tyndp/pull/345
+    averaging: false  # Set to false for 1h high-resolution SB results (requires commercial solver)
+
+sector:
+  force_biomass_potential: false
+  force_biogas_potential: false
+  gas_distribution_grid_cost_factor: 0.2672   # keeps the grid surcharge on decentral gas boilers unchanged
+
+solving:
+  options:
+    custom_extra_functionality: ../scripts/isie/custom_extra_functionality.py
+    load_shedding:
+      carriers:
+        H2: 3000
+        AC: 3000
+        low voltage: 3000
+  solver:  # Use commercial solver for high resolution results in SB
+    name: gurobi
+    options: gurobi-default
+
+tennet_adjustment:
+  tennet_xlsx: "../ISIE/Pockets_to_archetypes/260821 - ElSysOp transfer capacities and regionalisation_region 6 and 9 improvedd.xlsx"
+  tennet_capacity:
+    enable: true
+    year: "2026"
+    type: winter effective
+    extendable: true
+    method: s_nom_max # "circuit" , "s_max_pu" or "s_nom_max"
+    max_circuit: 6
+    s_nom_max: 8000
+    s_max_pu: 2.0
+  load:
+    enable: true
+    refactor: {}
+  battery_system:
+    TSO:
+      enable: true
+      power_cap: 0 # 27000
+      max_load: 8
+      extendable: true
+    DSO:
+      enable: true
+      power_cap: 8400
+      max_load: 4
+      extendable: false
