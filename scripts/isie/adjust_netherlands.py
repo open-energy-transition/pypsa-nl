@@ -3,7 +3,13 @@
 # SPDX-License-Identifier: MIT
 
 """
-Adjust the Netherlands model and prepare it for the iteration runs
+Adjust the Netherlands model and prepare it for the iteration runs.
+
+Reads ``snakemake.input.network``, optionally regionalises the Netherlands
+(``params.regionalize``), integrates TenneT ETM data if
+``params.tennet_adjustment["tennet_xlsx"]`` exists, makes the carriers in
+``params.extendable_carriers`` extendable with ``params.ext_factor`` bounds and
+writes the network to ``snakemake.output[0]``.
 """
 
 import logging
@@ -24,21 +30,21 @@ logger = logging.getLogger(__name__)
 
 def make_technologies_expandable(
     n: pypsa.Network,
-    extendable_carriers: dict,
-    ext_factor: dict,
+    extendable_carriers: dict[str, list[str]],
+    ext_factor: dict[str, dict[str, float]],
 ) -> pypsa.Network:
     """
-
-    Enable capacity expansion for selected technologies and scale their minimum nominal capacities.
+    Enable capacity expansion for selected technologies and bound it relative to their existing nominal capacities.
 
     Parameters
     ----------
     n : pypsa.Network
         Network to modify.
-    extendable_carriers : dict
+    extendable_carriers : dict[str, list[str]]
         Mapping of component names to lists of expandable carrier names.
-    min_ext_factor : float
-        Factor by which minimum nominal capacities are scaled.
+    ext_factor : dict[str, dict[str, float]]
+        Mapping of component names to ``min`` and ``max`` factors applied to the
+        nominal capacity to set ``*_nom_min`` and ``*_nom_max``.
 
     Returns
     -------

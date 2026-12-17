@@ -1,7 +1,10 @@
+"""Prepare a solved PyPSA-NL network for bidding-zone level operational dispatch."""
+
 import logging
 
 import numpy as np
 import pandas as pd
+import pypsa
 
 from scripts.cba.simplify_sb_network import (
     extend_primary_fuel_sources,
@@ -12,7 +15,31 @@ from scripts.cba.simplify_sb_network import (
 logger = logging.getLogger(__name__)
 
 
-def aggregate_buses(n, countries=["NL"], carriers=["AC", "low voltage", "H2"]):
+# TODO: check if functions are still valid due to bus name changes
+def aggregate_buses(
+    n: pypsa.Network,
+    countries: list[str] = ["NL"],
+    carriers: list[str] = ["AC", "low voltage", "H2"],
+) -> None:
+    """
+    Merge all buses per country and carrier into one bus and reconnect components to it.
+
+    AC buses become ``{country}00``, low voltage ``{country}00 low voltage`` and other carriers ``{country} {carrier}``.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network modified in place.
+    countries : list[str], default ["NL"]
+        Countries whose buses are aggregated.
+    carriers : list[str], default ["AC", "low voltage", "H2"]
+        Bus carriers to aggregate.
+
+    Returns
+    -------
+    None
+        Buses are replaced in place; numeric attributes are averaged, others take the mode.
+    """
 
     # Create mapping to replace buses
     df = n.buses.loc[
@@ -48,11 +75,25 @@ def aggregate_buses(n, countries=["NL"], carriers=["AC", "low voltage", "H2"]):
     n.add("Bus", new_buses.index, **new_buses)
 
 
-def main(n, config):
+def main(n: pypsa.Network, config: dict) -> None:
     """
-    (Workflow extracted from simplify_sb_network.py)
+    Convert a solved network into a fixed-capacity bidding-zone model for operational dispatch.
+
+    Regional NL buses are aggregated only if ``config["build_netherlands"]["regionalize"]`` is true; then DC links are made unidirectional with hurdle costs, primary fuels extended, capacities fixed and low voltage merged into market nodes.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Solved network modified in place.
+    config : dict
+        Workflow config providing ``build_netherlands.regionalize``, ``electricity.tyndp_conventional_carriers`` and ``cba.hurdle_costs``.
+
+    Returns
+    -------
+    None
+        The network is modified in place.
     """
-    if config["isie_workflow"]["regionalize"]:
+    if config["build_netherlands"]["regionalize"]:
         aggregate_buses(n, countries=["NL"])
 
     # Make DC and DC_OH links uni-directional

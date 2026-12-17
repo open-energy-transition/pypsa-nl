@@ -1,4 +1,9 @@
+"""Integrate TenneT's ETM-based capacities, loads, storages and DSR into the Dutch network."""
+
+from __future__ import annotations
+
 import logging
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -6,13 +11,31 @@ import pypsa
 
 from scripts.isie.regionalize_netherlands import WEIGHTING_COLS, drop_buses_component
 
+if TYPE_CHECKING:
+    from snakemake.io import Wildcards
+
 logger = logging.getLogger(__name__)
 
 
 def retrieve_local_keys(
-    tennet_xlsx, filters={"CARRIER": ["Electricity"], "TYPE": ["Demand"]}
-):
+    tennet_xlsx: str,
+    filters: dict[str, list[str]] = {"CARRIER": ["Electricity"], "TYPE": ["Demand"]},
+) -> pd.DataFrame:
+    """
+    Read the keys represented in TenneT's local model and filter them by column values.
 
+    Parameters
+    ----------
+    tennet_xlsx : str
+        Path to TenneT's Excel file.
+    filters : dict[str, list[str]], default {"CARRIER": ["Electricity"], "TYPE": ["Demand"]}
+        Column names mapped to the values to keep.
+
+    Returns
+    -------
+    pd.DataFrame
+        Filtered keys indexed by ETM ID with columns ``CARRIER``, ``TYPE`` and ``SECTOR``.
+    """
     df = pd.read_excel(
         tennet_xlsx,
         sheet_name="keys_represented in local model",
@@ -28,26 +51,33 @@ def retrieve_local_keys(
 
 def adjust_tennet_connection(
     n: pypsa.Network,
-    tennet_capacity: str,
+    tennet_capacity: dict,
     tennet_xlsx: str,
 ) -> pypsa.Network:
     """
-    Adjust AC transmission line capacities in the Dutch network based on
-    specified TenneT connection capacities.
+    Set capacities and expansion limits of Dutch AC lines from TenneT's transfer capacities.
+
+    Lines between NL buses without a TenneT circuit are removed.
 
     Parameters
     ----------
     n : pypsa.Network
-        The PyPSA network containing transmission lines and buses.
+        Network containing the NL transmission lines and buses.
     tennet_capacity : dict
-        Dictionary mapping bus-pair connections to transmission capacities
-        in GW. Keys must be formatted as `"bus0-bus1"` strings, independent
-        of direction.
+        Settings with keys ``year``, ``type``, ``extendable`` and ``method``, plus
+        ``max_circuit``, ``s_max_pu`` or ``s_nom_max`` depending on the method.
+    tennet_xlsx : str
+        Path to TenneT's Excel file.
 
     Returns
     -------
     pypsa.Network
-        The modified network with updated line capacities and undefined connections removed.
+        The modified network.
+
+    Raises
+    ------
+    ValueError
+        If the capacity year is unsupported or lines are extendable without a known method.
     """
 
     cap_year_config = {
@@ -178,16 +208,15 @@ def extract_regionalization(
         Scenario name.
     year : int, default 2050
         Target year.
-    filter : dict[str, list[str]]
+    filter : dict[str, list[str]], default {"CARRIER": ["Electricity"]}
         Column-level names mapped to the values to keep.
-    merge_level : bool, default False
-        If True, combine TSO and DSO keys using the TSO/DSO split and sum per
-        sector; otherwise keep ``LEVEL_SECTOR`` columns.
+    weight_level : bool, default False
+        If True, weight TSO and DSO keys by TenneT's TSO/DSO split.
 
     Returns
     -------
     pd.DataFrame
-        Regionalisation keys indexed by two-digit region (bus) number.
+        Regionalisation keys with ``LEVEL_SECTOR`` columns, indexed by two-digit region (bus) number.
     """
 
     df_region = pd.read_excel(
@@ -244,14 +273,15 @@ def extract_regionalization(
 def readjust_tennet_load(
     n: pypsa.Network,
     tennet_xlsx: str,
-    refactor: dict | bool = False,
+    refactor: dict[str, float] | bool = False,
     scenario: str = "KM",
     year: int = 2050,
     regionalized: bool = True,
-):
+) -> None:
     """
-    Replace NL electricity loads with TenneT's TSO/DSO demand profiles,
-    regionalised by TenneT's keys.
+    Replace NL electricity loads in place with TenneT's TSO/DSO demand profiles.
+
+    Profiles are distributed with TenneT's regionalisation keys if ``regionalized``, otherwise aggregated to NL00.
 
     Parameters
     ----------
@@ -259,10 +289,18 @@ def readjust_tennet_load(
         Network whose NL electricity loads are replaced.
     tennet_xlsx : str
         Path to TenneT's Excel file.
+    refactor : dict[str, float] | bool, default False
+        Profile column names mapped to scaling factors; False disables scaling.
     scenario : str, default "KM"
         Scenario name.
     year : int, default 2050
         Target year.
+    regionalized : bool, default True
+        If True, distribute loads over the regional NL buses.
+
+    Returns
+    -------
+    None
     """
 
     to_drop = n.loads[
@@ -371,10 +409,11 @@ def readjust_tennet_storages(
     scenario: str = "KM",
     year: int = 2050,
     regionalized: bool = True,
-) -> pypsa.Network:
+) -> None:
     """
-    Set NL battery store and charger/discharger capacities and extendability
-    from ``battery_system``, distributed with TenneT's regionalisation keys.
+    Set NL battery store and charger/discharger capacities and extendability in place from ``battery_system``.
+
+    Capacities are distributed with TenneT's regionalisation keys if ``regionalized``, otherwise assigned to NL00.
 
     Parameters
     ----------
@@ -382,8 +421,8 @@ def readjust_tennet_storages(
         Network containing the NL battery stores and links.
     tennet_xlsx : str
         Path to TenneT's Excel file.
-    carrier: str
-        Battery carrier name.
+    carrier : str
+        Battery carrier name; ``home battery`` is placed at DSO level, others at TSO level.
     battery_system : dict
         Battery settings with keys ``power_cap``, ``max_load`` and
         ``extendable``.
@@ -391,11 +430,12 @@ def readjust_tennet_storages(
         Scenario name.
     year : int, default 2050
         Target year.
+    regionalized : bool, default True
+        If True, distribute capacities over the regional NL buses.
 
     Returns
     -------
-    pypsa.Network
-        The modified network.
+    None
     """
 
     level = "DSO" if carrier == "home battery" else "TSO"
@@ -464,7 +504,21 @@ def readjust_tennet_storages(
     )
 
 
-def drop_evs(n: pypsa.Network, countries: list[str] = ["NL"]):
+def drop_evs(n: pypsa.Network, countries: list[str] = ["NL"]) -> None:
+    """
+    Remove EV buses and their connected components in place for the given countries.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network to modify.
+    countries : list[str], default ["NL"]
+        Country codes whose EV buses are removed.
+
+    Returns
+    -------
+    None
+    """
 
     ev_carriers = [
         "EV Street Fixed",
@@ -492,8 +546,29 @@ def distribute_dsr(
     tennet_xlsx: str,
     year: int = 2050,
     scenario: str = "KM",
-):
+) -> None:
+    """
+    Add DSR generators in place by distributing NL00 DSR entries over regional TSO/DSO buses.
 
+    Weights combine TenneT's level-weighted regionalisation keys with the annual flexibility profile shares.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network to which the DSR generators are added.
+    df_dsr : pd.DataFrame
+        NL00 DSR generator attributes indexed by generator name.
+    tennet_xlsx : str
+        Path to TenneT's Excel file.
+    year : int, default 2050
+        Target year.
+    scenario : str, default "KM"
+        Scenario name.
+
+    Returns
+    -------
+    None
+    """
     df_profile = pd.read_excel(
         tennet_xlsx,
         sheet_name=f"Hourly profiles {scenario}{str(year)[2:]}",
@@ -556,9 +631,31 @@ def main(
     tennet_adjustment: dict,
     regionalize: bool,
     df_dsr: pd.DataFrame,
-    wildcards: int,
+    wildcards: Wildcards,
 ) -> pypsa.Network:
+    """
+    Apply TenneT adjustments for transmission, storages, loads and DSR to the network.
 
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network to modify.
+    tennet_xlsx : str
+        Path to TenneT's Excel file.
+    tennet_adjustment : dict
+        TenneT settings with keys ``battery_system``, ``load`` and ``tennet_capacity``.
+    regionalize : bool
+        If True, the network is regionalised and connection capacities may be adjusted.
+    df_dsr : pd.DataFrame
+        NL00 DSR generator attributes; skipped if empty.
+    wildcards : snakemake.io.Wildcards
+        Snakemake wildcards providing ``horizon`` and ``iteration``.
+
+    Returns
+    -------
+    pypsa.Network
+        The modified network.
+    """
     year = int(wildcards.horizon)
     iteration = int(wildcards.iteration)
     battery_system = tennet_adjustment["battery_system"]

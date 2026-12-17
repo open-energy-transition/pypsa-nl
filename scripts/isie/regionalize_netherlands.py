@@ -1,6 +1,11 @@
+"""Regionalize the Netherlands in an Open-TYNDP network using a spatially resolved PyPSA-Eur network."""
+
 import logging
 import re
+from collections.abc import Iterator
 from contextlib import contextmanager
+from pathlib import Path
+from typing import Any
 
 import geopandas as gpd
 import numpy as np
@@ -12,7 +17,22 @@ logger = logging.getLogger(__name__)
 
 
 @contextmanager
-def suppress_logging(logger_name, level=logging.ERROR):
+def suppress_logging(logger_name: str, level: int = logging.ERROR) -> Iterator[None]:
+    """
+    Temporarily raise the level of a logger within a context.
+
+    Parameters
+    ----------
+    logger_name : str
+        Name of the logger to adjust.
+    level : int, default logging.ERROR
+        Logging level applied inside the context.
+
+    Returns
+    -------
+    Iterator[None]
+        Context manager yielding control while the logger level is raised.
+    """
     logger = logging.getLogger(logger_name)
     old_level = logger.level
 
@@ -101,17 +121,27 @@ STORE_TYNDP_MAPPING = {
 
 
 # TODO: remove this after pypsa version is higher than 1.4.0
-def rename_component_names_new_version(self, **kwargs: str) -> None:
+def rename_component_names_new_version(self: Any, **kwargs: str) -> None:
     """
-    Rename component names.
+    Rename component names and update all cross-references in the network.
 
-    Rename components and also update all cross-references of the component in
-    the network.
+    Backport of `Components.rename_component_names` for pypsa versions up to 1.4.0.
 
     Parameters
     ----------
-    **kwargs
+    self : pypsa.components.Components
+        Component container whose names are renamed.
+    **kwargs : str
         Mapping of old names to new names.
+
+    Returns
+    -------
+    None
+
+    Raises
+    ------
+    ValueError
+        If any new name is not a string.
 
     Examples
     --------
@@ -156,8 +186,19 @@ def rename_component_names_new_version(self, **kwargs: str) -> None:
             component.static[cols] = component.static[cols].replace(kwargs)
 
 
-def rename_buses_to_tyndp(n: pypsa.Network):
+def rename_buses_to_tyndp(n: pypsa.Network) -> None:
+    """
+    Rename buses and all components referencing them to the Open-TYNDP naming convention in place.
 
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network whose buses and component names are renamed.
+
+    Returns
+    -------
+    None
+    """
     # Manual renaming
     dict_rename = {
         "BEAC": "BE00",
@@ -201,7 +242,21 @@ def rename_buses_to_tyndp(n: pypsa.Network):
                 rename_component_names_new_version(n.components[component], **rename)
 
 
-def move_buses_inland(n, gdf_path):
+def move_buses_inland(n: pypsa.Network, gdf_path: str | Path) -> None:
+    """
+    Move Dutch bus coordinates in place to the centroids of their onshore regions.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network whose bus coordinates are updated.
+    gdf_path : str | Path
+        Path to the onshore regions file readable by geopandas.
+
+    Returns
+    -------
+    None
+    """
     gdf = (
         gpd.read_file(gdf_path)
         .loc[lambda df: df["name"].str.contains("NL", na=False)]
@@ -280,9 +335,25 @@ def keep_country(
 
 def drop_buses_component(
     n: pypsa.Network,
-    drop_buses: list[str],
+    drop_buses: list[str] | pd.Index,
     keep: list[str] = [],
-):
+) -> None:
+    """
+    Remove buses and all components connected to them in place.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network to modify.
+    drop_buses : list[str] | pd.Index
+        Buses to remove.
+    keep : list[str], default []
+        Component names protected from removal even if connected to dropped buses.
+
+    Returns
+    -------
+    None
+    """
     # Remove all components connected to those buses
     for c in n.components:
         bus_cols = c.static.columns[c.static.columns.str.startswith("bus")]
@@ -364,9 +435,11 @@ def get_international_connection(
 def adjust_international_connection(
     n_spatial: pypsa.Network,
     n_values: pypsa.Network,
-) -> pypsa.Network:
+) -> None:
     """
-    Scale spatial network international connections to match aggregated values.
+    Scale international connections of the spatial network in place to match aggregated values.
+
+    Scaled lines and links are made extendable and lines get `s_max_pu` set to 1.
 
     Parameters
     ----------
@@ -377,8 +450,7 @@ def adjust_international_connection(
 
     Returns
     -------
-    pypsa.Network
-        The adjusted spatial network.
+    None
     """
     _, w_values = get_international_connection(n_values, "NL")
     df, w_spatial = get_international_connection(n_spatial, "NL")
@@ -402,14 +474,14 @@ def readjust_renewables(
     """
     Redistribute aggregated renewable generators from `n_values` across the spatial layout of `n_spatial`.
 
+    Carriers are mapped via `RES_TYNDP_MAPPING` and zero-capacity generators are removed from `n_values` in place.
+
     Parameters
     ----------
     n_spatial : pypsa.Network
         Spatial network providing generator locations, capacities, and profiles.
     n_values : pypsa.Network
         Aggregated network providing renewable capacities and time series.
-    mapping : dict[str, str]
-        Mapping from aggregated carrier names to spatial carrier names.
 
     Returns
     -------
@@ -620,8 +692,20 @@ def add_h2_storages(
     return m
 
 
-def retrieve_electricity_weighting(n):
-    """Extract the weightings of electricity demand"""
+def retrieve_electricity_weighting(n: pypsa.Network) -> pd.Series:
+    """
+    Compute the share of weighted electricity demand per bus location.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network providing electricity loads and snapshot weightings.
+
+    Returns
+    -------
+    pd.Series
+        Normalised electricity demand indexed by bus location.
+    """
     df_elec = n.loads[(n.loads.carrier == "electricity")].copy()
     df_elec.p_set = n.snapshot_weightings.objective @ n.loads_t.p_set[df_elec.index]
     df_elec.index = df_elec.bus.map(n.buses.location)
@@ -635,10 +719,9 @@ def attach_h2_exogenous_demand(
     n_values: pypsa.Network,
 ) -> pypsa.Network:
     """
-    Attach exogenous hydrogen demand to the spatial network.
+    Attach exogenous hydrogen demand to the spatial network in place.
 
-    The demand is distributed across spatial hydrogen buses according to the
-    electricity-demand-derived weightings of the spatial network.
+    The demand is distributed across spatial H2 buses according to electricity demand weightings of `n_spatial`.
 
     Parameters
     ----------
@@ -688,16 +771,16 @@ def distribute_conventionals(
     n_values: pypsa.Network,
 ) -> pypsa.Network:
     """
-    Redistribute aggregated conventional links from `n_values` across the spatial layout of `n_spatial`.
+    Redistribute aggregated conventional links from `n_values` across the AC buses of `n_spatial`.
+
+    Original `PYPSA_TECH` links are dropped and `TYNDP_TECH` capacities are imposed via `p_nom_group` on extendable links.
 
     Parameters
     ----------
     n_spatial : pypsa.Network
-        Spatial network providing generator locations and capacities.
+        Spatial network providing AC bus locations.
     n_values : pypsa.Network
-        Aggregated network providing conventional capacities and time series.
-    mapping : dict[str, str]
-        Mapping from aggregated carrier names to spatial carrier names.
+        Aggregated network providing onshore conventional link capacities.
 
     Returns
     -------
@@ -783,8 +866,26 @@ def distribute_conventionals(
     return m
 
 
-def merge_network(n_main, n_add, include_log=False):
+def merge_network(
+    n_main: pypsa.Network, n_add: pypsa.Network, include_log: bool = False
+) -> pypsa.Network:
+    """
+    Merge `n_add` into `n_main`, dropping overlapping components from `n_add` in place first.
 
+    Parameters
+    ----------
+    n_main : pypsa.Network
+        Network whose components take precedence.
+    n_add : pypsa.Network
+        Network merged into `n_main`.
+    include_log : bool, default False
+        Whether to log a warning for removed overlapping components.
+
+    Returns
+    -------
+    pypsa.Network
+        Merged network.
+    """
     for component in n_main.all_components:
         if component in n_add.all_components:
             idx1 = n_main.components[component].static.index
@@ -800,8 +901,26 @@ def merge_network(n_main, n_add, include_log=False):
     return n_main.merge(n_add)
 
 
-def adjust_offshore_connection(n, n_int, mapping_path):
+def adjust_offshore_connection(
+    n: pypsa.Network, n_int: pypsa.Network, mapping_path: str | Path
+) -> pypsa.Network:
+    """
+    Reconnect Dutch offshore buses of `n_int` to spatial onshore buses and merge them into `n`.
 
+    Parameters
+    ----------
+    n : pypsa.Network
+        Spatial network receiving the offshore components.
+    n_int : pypsa.Network
+        Aggregated Dutch network providing offshore buses and links.
+    mapping_path : str | Path
+        CSV indexed by `name` with columns `bus1`, `drop`, `x` and `y`.
+
+    Returns
+    -------
+    pypsa.Network
+        Merged network with reconnected offshore components.
+    """
     n_off = n_int.copy()
     df_mapping = pd.read_csv(mapping_path, index_col="name")
 
@@ -840,8 +959,25 @@ def adjust_offshore_connection(n, n_int, mapping_path):
     return merge_network(n, n_off)
 
 
-def main(n: pypsa.Network, inputs) -> tuple[pypsa.Network, pd.DataFrame]:
+def main(n: pypsa.Network, inputs: Any) -> tuple[pypsa.Network, pd.DataFrame]:
+    """
+    Replace the Netherlands in `n` with a regionalized PyPSA-Eur representation scaled to Open-TYNDP values.
 
+    Dutch buses and their components are removed from `n` in place.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Open-TYNDP network containing the aggregated Netherlands.
+    inputs : snakemake.io.InputFiles
+        Snakemake inputs using keys `network_nl`, `onshore_regions` and `offshore_mapping_netherlands`.
+
+    Returns
+    -------
+    tuple[pypsa.Network, pd.DataFrame]
+        - Merged network with the regionalized Netherlands.
+        - Dutch demand side response generators of the aggregated network.
+    """
     nl = pypsa.Network(inputs.network_nl)
 
     nl = keep_country(nl, ["NL"])

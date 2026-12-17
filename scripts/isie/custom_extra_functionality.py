@@ -2,15 +2,18 @@
 # SPDX-FileCopyrightText: Open Energy Transition gGmbH
 #
 # SPDX-License-Identifier: MIT
+"""Custom extra functionality constraints for the PyPSA-NL optimisation."""
 
-
+import pandas as pd
 import pypsa
 from snakemake.script import Snakemake
 
 
 def add_battery_duration_fix(n: pypsa.Network, snakemake: Snakemake) -> None:
     """
-    Constrain the battery energy/power ratio for extendable batteries in NL.
+    Fix the energy/power ratio of extendable battery and home battery stores to their chargers.
+
+    The ratio is ``tennet_adjustment.battery_system.{TSO,DSO}.max_load``, falling back to ``electricity.max_hours.battery``.
 
     Parameters
     ----------
@@ -49,11 +52,9 @@ def add_battery_duration_fix(n: pypsa.Network, snakemake: Snakemake) -> None:
 
 def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> None:
     """
-    Distribute TYNDP capacity targets over extendable links and generators.
+    Constrain summed extendable capacity per carrier to the TYNDP target in ``{p,e}_nom_group``.
 
-    Components with a non-null ``p_nom_group`` (the TYNDP capacity target for
-    their carrier) and ``p_nom_extendable`` set are grouped by carrier.
-    Constraints are skipped for empty selections.
+    Carriers not in ``extendable_carriers`` must match the target exactly; listed carriers must reach at least ``ext_factor[...]["min"]`` times the target.
 
     Parameters
     ----------
@@ -113,7 +114,26 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
                 )
 
 
-def custom_extra_functionality(n, snapshots, snakemake):
+def custom_extra_functionality(
+    n: pypsa.Network, snapshots: pd.Index, snakemake: Snakemake
+) -> None:
+    """
+    Add the battery duration and TYNDP capacity distribution constraints to the model.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with an already created linopy model (``n.model``).
+    snapshots : pandas.Index
+        Optimisation snapshots (unused).
+    snakemake : snakemake.script.Snakemake
+        Snakemake object providing access to the workflow ``config``.
+
+    Returns
+    -------
+    None
+        The network's optimisation model is modified in place.
+    """
 
     add_battery_duration_fix(n, snakemake)
 

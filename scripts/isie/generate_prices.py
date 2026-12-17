@@ -2,6 +2,8 @@
 # SPDX-FileCopyrightText: Open Energy Transition gGmbH
 #
 # SPDX-License-Identifier: MIT
+"""Export NL nodal electricity prices as 15-minute CSV time series."""
+
 import logging
 import re
 
@@ -23,12 +25,9 @@ def generate_prices(
     output: str,
 ) -> None:
     """
+    Write 15-minute marginal price time series for onshore buses of a given country and carrier.
 
-    Generate 15-minute electricity price time series for selected buses.
-
-    Extract marginal prices for buses matching the specified country and carrier.
-    Prices are linearly interpolated to a 15-minute resolution,
-    and timestamps are adjusted from the weather year to 2050.
+    Prices are linearly interpolated in time and timestamps are shifted to year 2050 in ISO 8601 format.
 
     Parameters
     ----------
@@ -39,12 +38,12 @@ def generate_prices(
     country : str
         Country of the buses to select.
     output : str
-        Snakemake output key used to determine the output file names.
+        Key of the global ``snakemake.output`` used for the file names, suffixed with the bus number if several buses match.
 
     Returns
     -------
     None
-        Price data is saved as CSV files.
+        Price data is saved as one CSV file per bus.
     """
     buses = n.buses[
         (n.buses.country == country)
