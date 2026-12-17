@@ -1,0 +1,120 @@
+# SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>
+# SPDX-FileCopyrightText: Open Energy Transition gGmbH
+#
+# SPDX-License-Identifier: MIT
+
+
+import pypsa
+from snakemake.script import Snakemake
+
+
+def add_battery_duration_fix(n: pypsa.Network, snakemake: Snakemake) -> None:
+    """
+    Constrain the battery energy/power ratio for extendable batteries in NL.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with an already created linopy model (``n.model``).
+    snakemake : snakemake.script.Snakemake
+        Snakemake object providing access to the workflow ``config``.
+
+    Returns
+    -------
+    None
+        The network's optimisation model is modified in place.
+    """
+
+    for carrier in ["battery", "home battery"]:
+        level = "DSO" if carrier == "home battery" else "TSO"
+
+        energy_bool = n.stores.carrier.isin([carrier])
+        energy_ext = n.stores[energy_bool].query("e_nom_extendable")
+
+        charger_bool = n.links.carrier.isin([f"{carrier} charger"])
+        chargers_ext = n.links[charger_bool].query("p_nom_extendable")
+
+        max_hours = snakemake.config["tennet_adjustment"]["battery_system"][level].get(
+            "max_load", snakemake.config["electricity"]["max_hours"]["battery"]
+        )
+
+        if not energy_ext.empty and not chargers_ext.empty:
+            expr = (
+                n.model["Store-e_nom"].loc[energy_ext.index]
+                == n.model["Link-p_nom"].loc[chargers_ext.index] * max_hours
+            )
+
+            n.model.add_constraints(expr, name=f"NL-{carrier}-duration")
+
+
+def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> None:
+    """
+    Distribute TYNDP capacity targets over extendable links and generators.
+
+    Components with a non-null ``p_nom_group`` (the TYNDP capacity target for
+    their carrier) and ``p_nom_extendable`` set are grouped by carrier.
+    Constraints are skipped for empty selections.
+
+    Parameters
+    ----------
+    n : pypsa.Network
+        Network with an already created linopy model (``n.model``).
+    snakemake : snakemake.script.Snakemake
+        Snakemake object providing access to the workflow ``config``.
+
+    Returns
+    -------
+    None
+        The network's optimisation model is modified in place.
+    """
+    extendable_carriers = snakemake.config["extendable_carriers"]
+    ext_factor = snakemake.config["ext_factor"]
+
+    for name, carriers in extendable_carriers.items():
+        min_ext_factor = ext_factor[name]["min"]
+
+        attr = "e" if name == "Store" else "p"
+        c = n.components[name]
+
+        if f"{attr}_nom_group" in c.static:
+            mask_nom = ~c.static[f"{attr}_nom_group"].isna() & ~c.static.carrier.isin(
+                carriers
+            )
+            attr_nom = c.static[mask_nom].query(f"{attr}_nom_extendable")
+
+            if not attr_nom.empty:
+                expr_1 = (
+                    n.model[f"{name}-{attr}_nom"]
+                    .loc[attr_nom.index]
+                    .groupby(attr_nom.carrier)
+                    .sum()
+                    == attr_nom.groupby("carrier")[f"{attr}_nom_group"].mean()
+                )
+
+                n.model.add_constraints(expr_1, name=f"{name}-dist-TYNDP")
+
+            mask_min = ~c.static[f"{attr}_nom_group"].isna() & c.static.carrier.isin(
+                carriers
+            )
+            attr_min = c.static[mask_min].query(f"{attr}_nom_extendable")
+
+            if not attr_min.empty and min_ext_factor > 0.0:
+                expr_2 = (
+                    n.model[f"{name}-{attr}_nom"]
+                    .loc[attr_min.index]
+                    .groupby(attr_min.carrier)
+                    .sum()
+                    >= attr_min.groupby("carrier")[f"{attr}_nom_group"].mean()
+                    * min_ext_factor
+                )
+
+                n.model.add_constraints(
+                    expr_2, name=f"{name}-min{min_ext_factor}-TYNDP"
+                )
+
+
+def custom_extra_functionality(n, snapshots, snakemake):
+
+    add_battery_duration_fix(n, snakemake)
+
+    distribute_TYNDP_carrier_limit(n, snakemake)
