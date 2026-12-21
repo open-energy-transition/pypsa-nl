@@ -89,12 +89,15 @@ if __name__ == "__main__":
     else:
         df_dsr = pd.DataFrame()
 
-    if os.path.exists(tennet_xlsx):
-        n = integrate_tennet_etm(
-            n, tennet_xlsx, tennet_adjustment, regionalize, df_dsr, snakemake.wildcards
-        )
+    if tennet_xlsx:
+        if os.path.exists(tennet_xlsx):
+            n = integrate_tennet_etm(
+                n, tennet_xlsx, tennet_adjustment, regionalize, df_dsr, snakemake.wildcards
+            )
+        else:
+            raise FileNotFoundError(f"TenneT file missing: {tennet_xlsx}")
     else:
-        logger.warning(f"TenneT file missing: {tennet_xlsx}")
+        logger.info(f"TenneT values not integrated")
 
     n = make_technologies_expandable(
         n,

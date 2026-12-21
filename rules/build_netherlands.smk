@@ -75,6 +75,8 @@ rule adjust_netherlands:
         network=resources("networks/composed_{horizon}.nc"),
     output:
         network=resources("networks/composed_{horizon}_{iteration}.nc"),
+    log:
+        RESULTS + "logs/adjust_netherlands_{horizon}_{iteration}.log",
     params:
         regionalize=config_provider("build_netherlands", "regionalize"),
         tennet_adjustment=config_provider("tennet_adjustment"),
