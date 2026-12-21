@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>
+# SPDX-FileCopyrightText: Open Energy Transition gGmbH
 #
 # SPDX-License-Identifier: MIT
 
@@ -92,12 +93,17 @@ if __name__ == "__main__":
     if tennet_xlsx:
         if os.path.exists(tennet_xlsx):
             n = integrate_tennet_etm(
-                n, tennet_xlsx, tennet_adjustment, regionalize, df_dsr, snakemake.wildcards
+                n,
+                tennet_xlsx,
+                tennet_adjustment,
+                regionalize,
+                df_dsr,
+                snakemake.wildcards,
             )
         else:
             raise FileNotFoundError(f"TenneT file missing: {tennet_xlsx}")
     else:
-        logger.info(f"TenneT values not integrated")
+        logger.info("TenneT values not integrated")
 
     n = make_technologies_expandable(
         n,

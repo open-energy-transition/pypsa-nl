@@ -53,7 +53,7 @@ if __name__ == "__main__":
 
     rolling_horizon = cf_operations["rolling_horizon"]
 
-    if snakemake.config.get("isie_workflow"):
+    if snakemake.config.get("build_netherlands"):
         prepare_bidding_zones(n, config=snakemake.config)
     else:
         n.optimize.fix_optimal_capacities()

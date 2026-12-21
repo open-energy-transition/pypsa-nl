@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>
+# SPDX-FileCopyrightText: Open Energy Transition gGmbH
+#
+# SPDX-License-Identifier: MIT
 """Integrate TenneT's ETM-based capacities, loads, storages and DSR into the Dutch network."""
 
 from __future__ import annotations

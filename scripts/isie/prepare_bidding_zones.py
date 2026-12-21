@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: Contributors to PyPSA-Eur <https://github.com/pypsa/pypsa-eur>
+# SPDX-FileCopyrightText: Open Energy Transition gGmbH
+#
+# SPDX-License-Identifier: MIT
 """Prepare a solved PyPSA-NL network for bidding-zone level operational dispatch."""
 
 import logging
@@ -47,9 +51,16 @@ def aggregate_buses(
         ["carrier", "country", "x", "y"],
     ].copy()
 
-    suffix = df.carrier.isin(["AC", "low voltage"])
+    carrier_map = {
+        "AC": "",
+        "low voltage": "RETE",
+    }
+
+    suffix = df.carrier.isin(carrier_map.keys())
     df["location"] = df.country + np.where(suffix, "00", "")
-    df["new_name"] = df.location + np.where(df.carrier.eq("AC"), "", " " + df.carrier)
+    df["new_name"] = df.location + (
+        df.carrier.map(carrier_map).fillna(" " + df.carrier)
+    )
 
     # Replace buses with mapping
     for c in n.components:
