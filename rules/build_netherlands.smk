@@ -81,6 +81,7 @@ rule adjust_netherlands:
         regionalize=config_provider("build_netherlands", "regionalize"),
         tennet_adjustment=config_provider("tennet_adjustment"),
         extendable_carriers=config_provider("extendable_carriers"),
+        curtailable_carriers=config_provider("curtailable_carriers"),
         ext_factor=config_provider("ext_factor"),
     message:
         "Make adjustment in the Netherland model"

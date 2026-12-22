@@ -69,17 +69,22 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
         The network's optimisation model is modified in place.
     """
     extendable_carriers = snakemake.config["extendable_carriers"]
+    curtailable_carriers = snakemake.config["curtailable_carriers"]
     ext_factor = snakemake.config["ext_factor"]
 
-    for name, carriers in extendable_carriers.items():
-        min_ext_factor = ext_factor[name]["min"]
+    # When a carrier has a group value but is neither extendable nor curtailable.
+    for name in n.component_attrs.keys():
+        ext_carriers = extendable_carriers.get(name, [])
+        curtail_carriers = curtailable_carriers.get(name, [])
 
         attr = "e" if name == "Store" else "p"
         c = n.components[name]
 
         if f"{attr}_nom_group" in c.static:
-            mask_nom = ~c.static[f"{attr}_nom_group"].isna() & ~c.static.carrier.isin(
-                carriers
+            mask_nom = (
+                ~c.static[f"{attr}_nom_group"].isna()
+                & ~c.static.carrier.isin(ext_carriers)
+                & ~c.static.carrier.isin(curtail_carriers)
             )
             attr_nom = c.static[mask_nom].query(f"{attr}_nom_extendable")
 
@@ -94,6 +99,14 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
 
                 n.model.add_constraints(expr_1, name=f"{name}-dist-TYNDP")
 
+    # When a carrier has a group value and are extendable.
+    for name, carriers in extendable_carriers.items():
+        min_ext_factor = ext_factor[name]["min"]
+
+        attr = "e" if name == "Store" else "p"
+        c = n.components[name]
+
+        if f"{attr}_nom_group" in c.static:
             mask_min = ~c.static[f"{attr}_nom_group"].isna() & c.static.carrier.isin(
                 carriers
             )
@@ -112,6 +125,28 @@ def distribute_TYNDP_carrier_limit(n: pypsa.Network, snakemake: Snakemake) -> No
                 n.model.add_constraints(
                     expr_2, name=f"{name}-min{min_ext_factor}-TYNDP"
                 )
+
+    # When a carrier has a group value and are curtailable.
+    for name, carriers in curtailable_carriers.items():
+        attr = "e" if name == "Store" else "p"
+        c = n.components[name]
+
+        if f"{attr}_nom_group" in c.static:
+            mask_max = ~c.static[f"{attr}_nom_group"].isna() & c.static.carrier.isin(
+                carriers
+            )
+            attr_max = c.static[mask_max].query(f"{attr}_nom_extendable")
+
+            if not attr_max.empty:
+                expr_3 = (
+                    n.model[f"{name}-{attr}_nom"]
+                    .loc[attr_max.index]
+                    .groupby(attr_max.carrier)
+                    .sum()
+                    <= attr_max.groupby("carrier")[f"{attr}_nom_group"].mean()
+                )
+
+                n.model.add_constraints(expr_3, name=f"{name}-max-TYNDP")
 
 
 def custom_extra_functionality(

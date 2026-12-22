@@ -61,6 +61,43 @@ ext_factor:
     min: 0.0
     max: .inf
 
+curtailable_carriers:
+  Link:
+  - nuclear
+  - gas-conv-old1
+  - gas-conv-old2
+  - gas-ccgt-old1
+  - gas-ccgt-old2
+  - gas-ccgt-new
+  - gas-ccgt-ccs
+  - gas-ccgt-present1
+  - gas-ccgt-present2
+  - gas-ocgt-old
+  - gas-ocgt-new
+  - coal-old1
+  - coal-old2
+  - coal-new
+  - coal-ccs
+  - lignite-old1
+  - lignite-old2
+  - lignite-new
+  - lignite-ccs
+  - oil-light
+  - oil-heavy-old1
+  - oil-heavy-old2
+  - oil-shale-old
+  - oil-shale-new
+  - other-non-res-gas-conv-old1
+  - other-non-res-gas-conv-old2
+  - other-non-res-gas-ccgt-old1
+  - other-non-res-gas-ccgt-old2
+  - other-non-res-gas-ccgt-ccs
+  - other-non-res-gas-ocgt-old
+  - other-res-biomass
+  - SMR CC
+  - other-non-res-h2-ccgt
+  - h2-ocgt
+
 clustering:
   temporal:
     # Important note: The segmentation (SEG) option is currently not supported, for details https://github.com/open-energy-transition/open-tyndp/pull/345

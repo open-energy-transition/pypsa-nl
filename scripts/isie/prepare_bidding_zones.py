@@ -117,7 +117,7 @@ def main(n: pypsa.Network, config: dict) -> None:
     # Fix optimal capacities from scenario building
     n.optimize.fix_optimal_capacities()
 
-    hurdle_costs = config["cba"]["hurdle_costs"]
+    hurdle_costs = config["hurdle_costs"]
 
     n.links.loc[n.links.carrier == "DC", "marginal_cost"] = hurdle_costs
     logger.info(f"Applied hurdle costs of {hurdle_costs} EUR/MWh to DC links")

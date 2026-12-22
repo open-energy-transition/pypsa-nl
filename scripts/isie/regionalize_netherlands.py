@@ -92,10 +92,18 @@ TYNDP_TECH = [
     "oil-shale-old",
     "oil-shale-new",
     "h2-ccgt",
+    "other-non-res-gas-conv-old1",
+    "other-non-res-gas-conv-old2",
     "other-non-res-gas-ccgt-old1",
+    "other-non-res-gas-ccgt-old2",
+    "other-non-res-gas-ccgt-ccs",
+    "other-non-res-gas-ocgt-old",
     "other-res-biomass",
     "H2 Electrolysis",
     "SMR CC",
+    "h2-fuel-cell",
+    "other-non-res-h2-ccgt",
+    "h2-ocgt",
 ]
 
 PYPSA_TECH = [
@@ -846,7 +854,7 @@ def distribute_conventionals(
 
         df.index = df_spatial.index
 
-        if carrier == "h2-ccgt":
+        if carrier in ["h2-ccgt", "h2-ocgt", "h2-fuel-cell"]:
             df["bus0"] = df_spatial["bus"] + "h2"
             df["bus1"] = df_spatial["bus"]
         elif carrier == "H2 Electrolysis":
