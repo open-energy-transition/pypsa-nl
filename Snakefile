@@ -142,6 +142,7 @@ if config["tyndp_scenario"]:
     include: "rules/cba.smk"
     include: "rules/sb.smk"
 
+
 # Specific Netherland model defined in the ISIE project
 if config["build_netherlands"]:
 

@@ -1,0 +1,23 @@
+name,cluster_name,drop,bus1,x,y,source
+NL0B_OFF,Ijmuiden Ver,FALSE,NL15,4.1295,53.2609,https://www.gem.wiki/IJmuiden_Ver_wind_farm
+NL0C_OFF,Ijmuiden Ver,FALSE,NL15,4.1295,53.2609,https://www.gem.wiki/IJmuiden_Ver_wind_farm
+NL0D_OFF,North Sea,FALSE,,4.008217,54.206083,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0E_OFF,North Sea,FALSE,,4.008217,54.206083,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0F_OFF,Hollandse Kust West,FALSE,NL06,3.8686,52.6932,https://www.gem.wiki/Hollandse_Kust_(West)_wind_farm
+NL0G_OFF,Ijmuiden Ver,FALSE,NL15,4.1295,53.2609,https://www.gem.wiki/IJmuiden_Ver_wind_farm
+NL0J_OFF,North Sea,FALSE,,4.008217,54.206083,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0K_OFF,North Sea,FALSE,,4.008217,54.206083,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0L_OFF,Nederwiek,FALSE,NL10,3.1713,53.098,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0M_OFF,Nederwiek,FALSE,NL10,3.1713,53.098,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0N_OFF,Borssele,FALSE,NL15,3,51.7167,https://en.wikipedia.org/wiki/Borssele_Offshore_Wind_Farm
+NL0P_OFF,,TRUE,
+NL0Q_OFF,,TRUE,
+NL0S_OFF,Doordewind,FALSE,NL01,5.7894,54.3036,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0T_OFF,Doordewind,FALSE,NL01,5.7894,54.3036,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0U_OFF,Ten noorden van de Waddeneilanden,FALSE,NL01,5.9631,54.0361,https://en.wikipedia.org/wiki/Gemini_Wind_Farm
+NL0V_OFF,Hollandse Kust Noord,FALSE,NL06,4.3471,52.6424,https://www.gem.wiki/Hollandse_Kust_Noord_offshore_wind_farm
+NL0W_OFF,Hollandse Kust Zuid,FALSE,NL10,4.3374,52.554,https://www.gem.wiki/Hollandse_Kust_Zuid_wind_farm
+NL0X_OFF,North Sea,FALSE,,4.008217,54.206083,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0Y_OFF,North Sea,FALSE,,4.008217,54.206083,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NLLL_OFF,Nederwiek,FALSE,NL10,3.1713,53.098,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
+NL0R_OFF DRES,North Sea,FALSE,,4.008217,54.206083,https://experience.arcgis.com/experience/b83d59ac2f3a4f328fbb344304d85434/
